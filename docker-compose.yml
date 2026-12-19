@@ -18,18 +18,18 @@ services:
       - laravel
     environment:
       - DB_CONNECTION=mysql
-      - DB_HOST=bookstore.cxskoeyqyhjl.ap-south-1.rds.amazonaws.com
+      - DB_HOST=mysql
       - DB_PORT=3306
-      - DB_DATABASE=bookstore
-      - DB_USERNAME=admin
-      - DB_PASSWORD=Logithbook543
-      - MONGODB_URI=mongodb+srv://logithsivakumar07:Pwm2dvy7kYfmxF1o@bookhivecluster.sdkwik8.mongodb.net/
-      - MONGODB_DB=bookstore
+      - DB_DATABASE=bookhive
+      - DB_USERNAME=bookhive
+      - DB_PASSWORD=${BOOKHIVE_DB_PASSWORD:?Set BOOKHIVE_DB_PASSWORD for development}
+      - MONGODB_URI=mongodb://mongodb:27017
+      - MONGODB_DB=bookhive
   mongodb:
     image: mongo:latest
     container_name: mongodb
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongodb_data:/data/db
     networks:
@@ -40,12 +40,12 @@ services:
     container_name: mysql
     restart: unless-stopped
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     environment:
-      - MYSQL_DATABASE=laravel
-      - MYSQL_USER=laravel
-      - MYSQL_PASSWORD=secret
-      - MYSQL_ROOT_PASSWORD=secret
+      - MYSQL_DATABASE=bookhive
+      - MYSQL_USER=bookhive
+      - MYSQL_PASSWORD=${BOOKHIVE_DB_PASSWORD:?Set BOOKHIVE_DB_PASSWORD for development}
+      - MYSQL_ROOT_PASSWORD=${BOOKHIVE_DB_ROOT_PASSWORD:?Set BOOKHIVE_DB_ROOT_PASSWORD for development}
     volumes:
       - mysql_data:/var/lib/mysql
     networks:

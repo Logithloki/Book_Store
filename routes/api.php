@@ -1,14 +1,9 @@
 <?php
 
+use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\API\BookController;
 use App\Http\Controllers\API\CartController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
-use App\Models\User;
-use App\Http\Controllers\API\AuthController;
-use Illuminate\Validation\Rules;
 
 // Authentication routes using native Sanctum
 Route::post('/register', [AuthController::class, 'register']);
@@ -22,6 +17,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Book management routes
     Route::get('/my-books', [BookController::class, 'myBooks']);
     Route::post('/books', [BookController::class, 'store']);
+    Route::post('/books/{book}/image', [BookController::class, 'uploadImage']);
     Route::put('/books/{book}', [BookController::class, 'update']);
     Route::delete('/books/{book}', [BookController::class, 'destroy']);
 

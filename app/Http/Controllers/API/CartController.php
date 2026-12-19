@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Models\Book;
 use App\Http\Controllers\Controller;
 use App\Models\Book;
 use App\Models\User;
@@ -25,9 +26,7 @@ class CartController extends Controller
             ->with('book')
             ->get();
             
-        $total = $cart->sum(function ($item) {
-            return $item->book->price;
-        });
+        $total = $cart->sum(fn (Cart $item) => $item->book?->price ?? 0);
         
         return response()->json([
             'items' => $cart,
@@ -43,12 +42,13 @@ class CartController extends Controller
      */
     public function addItem(Request $request)
     {
-        $request->validate([
-            'book_id' => 'required|exists:books,_id',
+        $validated = $request->validate([
+            'book_id' => 'required|string|max:64',
         ]);
-        
+
+        $book = Book::findOrFail($validated['book_id']);
         $user = $request->user();
-        $bookId = $request->book_id;
+        $bookId = (string) $book->getKey();
         
         
         // Check if item already exists in cart
@@ -80,7 +80,7 @@ class CartController extends Controller
     public function updateQuantity(Request $request)
     {
         $request->validate([
-            'cart_id' => 'required|exists:carts,_id',
+            'cart_id' => 'required|string|max:64',
         ]);
         
         $user = $request->user();
@@ -103,7 +103,7 @@ class CartController extends Controller
     public function removeItem(Request $request)
     {
         $request->validate([
-            'cart_id' => 'required|exists:carts,_id',
+            'cart_id' => 'required|string|max:64',
         ]);
         
         $user = $request->user();

@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Book;
 use App\Models\Cart;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class BookController extends Controller
 {
@@ -16,37 +18,47 @@ class BookController extends Controller
      */
     public function index(Request $request)
     {
+        $filters = $request->validate([
+            'search' => 'nullable|string|max:120',
+            'type' => ['nullable', Rule::in(['Sell', 'Rental', 'Exchange'])],
+            'condition' => ['nullable', Rule::in(['New', 'Good', 'Fair', 'Poor', 'Used'])],
+            'category' => 'nullable|string|max:100',
+            'min_price' => 'nullable|numeric|min:0',
+            'max_price' => ['nullable', 'numeric', 'min:0', Rule::when($request->filled('min_price'), 'gte:min_price')],
+            'sort_by' => ['nullable', Rule::in(['newest', 'price_asc', 'price_desc'])],
+            'page' => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|between:1,50',
+        ]);
+
         $query = Book::query();
-        
-        // Filter by book type
-        if ($request->has('type')) {
-            $query->where('type', $request->type);
+        foreach (['type', 'condition', 'category'] as $field) {
+            if (isset($filters[$field])) {
+                $query->where($field, $filters[$field]);
+            }
         }
-        
-        // Filter by condition
-        if ($request->has('condition')) {
-            $query->where('condition', $request->condition);
+
+        if (isset($filters['min_price'])) {
+            $query->where('price', '>=', (float) $filters['min_price']);
         }
-        
-        // Filter by category
-        if ($request->has('category')) {
-            $query->where('category', $request->category);
+        if (isset($filters['max_price'])) {
+            $query->where('price', '<=', (float) $filters['max_price']);
         }
-        
-        // Search books by title or author
-        if ($request->has('search')) {
-            $search = $request->search;
+
+        if (isset($filters['search'])) {
+            $search = $filters['search'];
             $query->where(function ($q) use ($search) {
                 $q->where('title', 'like', "%{$search}%")
                   ->orWhere('author', 'like', "%{$search}%");
             });
         }
-        
-        // Pagination
-        $perPage = $request->get('per_page', 10);
-        $books = $query->paginate($perPage);
-        
-        return response()->json($books);
+
+        match ($filters['sort_by'] ?? 'newest') {
+            'price_asc' => $query->orderBy('price'),
+            'price_desc' => $query->orderByDesc('price'),
+            default => $query->latest(),
+        };
+
+        return response()->json($query->orderBy('_id')->paginate((int) ($filters['per_page'] ?? 10)));
     }
 
     /**
@@ -102,7 +114,7 @@ class BookController extends Controller
      */
     public function used()
     {
-        $usedBooks = Book::where('condition', 'Used')->take(10)->get();
+        $usedBooks = Book::whereIn('condition', ['Good', 'Fair', 'Poor', 'Used'])->latest()->take(10)->get();
         
         return response()->json($usedBooks);
     }
@@ -112,9 +124,10 @@ class BookController extends Controller
      *
      * @param  \Illuminate\Http\Request  $request
      * @return \Illuminate\Http\JsonResponse
-     */    public function store(Request $request)
+     */
+    public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'title' => 'required|string|max:255',
             'author' => 'required|string|max:255',
             'category' => 'required|string|max:100',
@@ -127,6 +140,7 @@ class BookController extends Controller
             'year' => 'nullable|integer',
             'language' => 'nullable|string',
             'cover' => 'nullable|string',
+            'stock' => 'sometimes|integer|min:0',
             'description' => 'nullable|string'
         ]);
         
@@ -143,7 +157,7 @@ class BookController extends Controller
         
         // Create the book with the user_id and subscription plan
         $book = Book::create(array_merge(
-            $request->all(),
+            $validated,
             [
                 'user_id' => $user->id,
                 'payment' => $user->payment // Store the subscription plan with the book
@@ -168,13 +182,13 @@ class BookController extends Controller
         $book = Book::findOrFail($id);
         
         // Verify ownership
-        if ($request->user()->id !== $book->user_id) {
+        if ((string) $request->user()->id !== (string) $book->user_id) {
             return response()->json([
                 'message' => 'You do not have permission to update this book'
             ], 403);
         }
         
-        $request->validate([
+        $validated = $request->validate([
             'title' => 'sometimes|string|max:255',
             'author' => 'sometimes|string|max:255',
             'category' => 'sometimes|string|max:100',
@@ -187,15 +201,44 @@ class BookController extends Controller
             'year' => 'nullable|integer',
             'language' => 'nullable|string',
             'cover' => 'nullable|string',
+            'stock' => 'sometimes|integer|min:0',
             'description' => 'nullable|string'
         ]);
         
-        $book->update($request->all());
+        $book->update($validated);
         
         return response()->json([
             'message' => 'Book updated successfully',
             'book' => $book
         ]);
+    }
+
+    public function uploadImage(Request $request, string $id)
+    {
+        $book = Book::findOrFail($id);
+        abort_unless((string) $book->user_id === (string) $request->user()->id, 403);
+
+        $request->validate([
+            'image' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:5120|dimensions:max_width=4096,max_height=4096',
+        ]);
+
+        $disk = Storage::disk('public');
+        $path = $request->file('image')->store('covers', 'public');
+        abort_if($path === false, 503, 'Could not store the cover image.');
+
+        try {
+            $book->cover = $path;
+            $book->image = $path;
+            if (! $book->save()) {
+                abort(503, 'Could not save the cover image.');
+            }
+        } catch (\Throwable $exception) {
+            $disk->delete($path);
+
+            throw $exception;
+        }
+
+        return response()->json(['message' => 'Cover saved.', 'book' => $book]);
     }
     
     /**
@@ -210,7 +253,7 @@ class BookController extends Controller
         $book = Book::findOrFail($id);
         
         // Verify ownership
-        if ($request->user()->id !== $book->user_id) {
+        if ((string) $request->user()->id !== (string) $book->user_id) {
             return response()->json([
                 'message' => 'You do not have permission to delete this book'
             ], 403);
