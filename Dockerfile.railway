@@ -1,7 +1,7 @@
-FROM php:8.2-apache
+FROM php:8.2-fpm
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libonig-dev libpng-dev libsqlite3-dev libssl-dev unzip \
+    && apt-get install -y --no-install-recommends libonig-dev libpng-dev libsqlite3-dev libssl-dev nginx-light supervisor unzip \
     && docker-php-ext-install -j"$(nproc)" pdo_mysql pdo_sqlite mbstring bcmath gd opcache \
     && pecl install mongodb-1.21.0 \
     && docker-php-ext-enable mongodb \
@@ -10,16 +10,14 @@ RUN apt-get update \
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 WORKDIR /var/www
 COPY . .
+COPY docker/nginx.railway.conf /etc/nginx/sites-available/default
 
 RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
     && composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader \
-    && a2dismod mpm_event mpm_worker \
-    && a2enmod mpm_prefork rewrite \
-    && sed -i 's/Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
-    && sed -i -e 's|/var/www/html|/var/www/public|' -e 's|\*:80>|*:8080>|' /etc/apache2/sites-available/000-default.conf \
-    && printf '%s\n' '<Directory /var/www/public>' 'Options -Indexes +FollowSymLinks' 'AllowOverride All' 'Require all granted' '</Directory>' > /etc/apache2/conf-available/bookhive.conf \
-    && a2enconf bookhive \
-    && apache2ctl configtest \
+    && printf '%s\n' '[www]' 'listen = 127.0.0.1:9000' 'clear_env = no' 'pm = ondemand' 'pm.max_children = 4' > /usr/local/etc/php-fpm.d/zzzz-bookhive.conf \
+    && sed -i 's/^worker_processes auto;/worker_processes 1;/' /etc/nginx/nginx.conf \
+    && nginx -t \
+    && php-fpm -t \
     && chown www-data:www-data bootstrap/cache
 
 RUN printf '%s\n' 'upload_max_filesize=6M' 'post_max_size=8M' > "$PHP_INI_DIR/conf.d/bookhive.ini"

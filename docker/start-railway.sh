@@ -23,4 +23,4 @@ if [ ! -L public/storage ]; then
     php artisan storage:link
 fi
 runuser -u www-data -- php artisan migrate --force
-exec apache2-foreground
+exec supervisord -c /var/www/docker/supervisord.railway.conf
