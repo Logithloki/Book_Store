@@ -13,11 +13,13 @@ COPY . .
 
 RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
     && composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader \
-    && a2enmod rewrite \
+    && a2dismod mpm_event mpm_worker \
+    && a2enmod mpm_prefork rewrite \
     && sed -i 's/Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
     && sed -i -e 's|/var/www/html|/var/www/public|' -e 's|\*:80>|*:8080>|' /etc/apache2/sites-available/000-default.conf \
     && printf '%s\n' '<Directory /var/www/public>' 'Options -Indexes +FollowSymLinks' 'AllowOverride All' 'Require all granted' '</Directory>' > /etc/apache2/conf-available/bookhive.conf \
     && a2enconf bookhive \
+    && apache2ctl configtest \
     && chown www-data:www-data bootstrap/cache
 
 RUN printf '%s\n' 'upload_max_filesize=6M' 'post_max_size=8M' > "$PHP_INI_DIR/conf.d/bookhive.ini"
