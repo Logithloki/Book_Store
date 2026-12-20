@@ -13,5 +13,9 @@ Mount a persistent volume at `/var/www/storage`. The startup script creates Lara
 | `BOOKHIVE_WEB_ORIGINS` | The Flutter web origin |
 | `DB_CONNECTION`, `DB_DATABASE` | `sqlite`, `/var/www/storage/database/bookhive.sqlite` for the isolated demo |
 | `MONGO_CONNECTION_STRING`, `MONGO_DATABASE` | The application credential for the Atlas cluster and the dedicated catalog database |
+| `BOOKHIVE_SEED_DEMO` | Set to `1` to load 30 fictional listings and their original covers into `bookhive_demo` |
+| `BOOKHIVE_REPORT_EGRESS` | Set to `1` to report the current outbound IPv4 address in the private runtime logs |
+
+Allow the API instance's outbound IPv4 address in the dedicated Atlas project. On Railway plans with dynamic egress, check the runtime logs again after replacing or moving the instance. The demo seeder runs separately from the HTTP server and skips previously seeded listings.
 
 Verify `GET /up`, then confirm the API returns catalog data from MongoDB. Configure the Flutter deployment with the HTTPS origin followed by `/api` once the catalog check succeeds.
