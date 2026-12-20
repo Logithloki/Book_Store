@@ -33,7 +33,7 @@ return [
 
         'mongodb' => [
             'driver' => 'mongodb',
-            'dsn' => env('MONGO_CONNECTION_STRING'),
+            'dsn' => env('MONGO_CONNECTION_STRING', 'mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=1500'),
             'database' => env('MONGO_DATABASE', 'bookhive'),
         ],
 

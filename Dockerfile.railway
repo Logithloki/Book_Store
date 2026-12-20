@@ -1,0 +1,26 @@
+FROM php:8.2-apache
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libonig-dev libpng-dev libsqlite3-dev libssl-dev unzip \
+    && docker-php-ext-install -j"$(nproc)" pdo_mysql pdo_sqlite mbstring bcmath gd opcache \
+    && pecl install mongodb-1.21.0 \
+    && docker-php-ext-enable mongodb \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+WORKDIR /var/www
+COPY . .
+
+RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
+    && composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader \
+    && a2enmod rewrite \
+    && sed -i 's/Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
+    && sed -i -e 's|/var/www/html|/var/www/public|' -e 's|\*:80>|*:8080>|' /etc/apache2/sites-available/000-default.conf \
+    && printf '%s\n' '<Directory /var/www/public>' 'Options -Indexes +FollowSymLinks' 'AllowOverride All' 'Require all granted' '</Directory>' > /etc/apache2/conf-available/bookhive.conf \
+    && a2enconf bookhive \
+    && chown www-data:www-data bootstrap/cache
+
+RUN printf '%s\n' 'upload_max_filesize=6M' 'post_max_size=8M' > "$PHP_INI_DIR/conf.d/bookhive.ini"
+
+EXPOSE 8080
+CMD ["sh", "docker/start-railway.sh"]

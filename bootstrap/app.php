@@ -3,6 +3,8 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use MongoDB\Driver\Exception\ConnectionException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -25,6 +27,12 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->render(function (ConnectionException $exception, Request $request) {
+            if ($request->is('api/*')) {
+                return response()->json(['message' => 'The book catalog is temporarily unavailable.'], 503);
+            }
+        });
+
         $exceptions->reportable(function (\Throwable $e) {
             // Log authentication errors
             if ($e instanceof \Illuminate\Auth\AuthenticationException) {

@@ -2,3 +2,7 @@ public/storage
 storage
 vendor
 node_modules
+.git
+.env
+.env.*
+!.env.example
